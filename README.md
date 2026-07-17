@@ -5,7 +5,7 @@ A real-time polling app — create a poll, share the link, watch votes come in l
 
 
 ## What it does
-<img width="1917" height="872" alt="image" src="https://github.com/user-attachments/assets/7cd6101b-01e0-418f-a999-5d3898171971" />
+<img width="1896" height="853" alt="image" src="https://github.com/user-attachments/assets/fab7ccf6-e136-42cb-a9ef-291eaadfdd66" />
 
 - Create a poll, get a shareable link
 - Anyone who opens it and logs in can vote
