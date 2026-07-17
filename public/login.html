@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Log in — QuikPoll</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root { --ink:#16213E; --parchment:#F3EFE6; --gold:#C9A24B; --slate:#6B7280; --line:#DDD6C7; }
+    * { box-sizing: border-box; }
+    body { margin:0; min-height:100vh; background:var(--ink); display:flex; align-items:center; justify-content:center; padding:24px; font-family:'IBM Plex Mono',monospace; }
+    .card { background:var(--parchment); border-radius:4px; padding:40px; max-width:400px; width:100%; box-shadow:0 20px 60px rgba(0,0,0,0.35); }
+    .tabs { display:flex; gap:0; margin-bottom:24px; border-bottom:1px solid var(--line); }
+    .tab { flex:1; text-align:center; padding:10px; cursor:pointer; color:var(--slate); font-size:13px; border-bottom:2px solid transparent; }
+    .tab.active { color:var(--ink); border-bottom-color:var(--gold); font-weight:600; }
+    h1 { font-family:'Fraunces',serif; font-weight:600; font-size:24px; color:var(--ink); margin:0 0 20px 0; }
+    input { width:100%; padding:12px 14px; margin-bottom:10px; border:1px solid var(--line); border-radius:4px; font-family:'IBM Plex Mono',monospace; font-size:14px; }
+    button.primary { background:var(--ink); color:var(--parchment); border:none; border-radius:4px; padding:14px; font-family:'IBM Plex Mono',monospace; font-size:14px; font-weight:600; cursor:pointer; width:100%; }
+    #message { color:#A34A3D; font-size:12px; margin-top:12px; min-height:16px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="tabs">
+      <div class="tab active" id="tabLogin" onclick="showTab('login')">Log in</div>
+      <div class="tab" id="tabSignup" onclick="showTab('signup')">Sign up</div>
+    </div>
+    <h1 id="formTitle">Log in</h1>
+    <input id="username" placeholder="Username" />
+    <input id="password" type="password" placeholder="Password" />
+    <button class="primary" onclick="submit()">Continue</button>
+    <p id="message"></p>
+  </div>
+
+  <script>
+    let mode = "login";
+
+    function showTab(m) {
+      mode = m;
+      document.getElementById("tabLogin").className = m === "login" ? "tab active" : "tab";
+      document.getElementById("tabSignup").className = m === "signup" ? "tab active" : "tab";
+      document.getElementById("formTitle").innerText = m === "login" ? "Log in" : "Create an account";
+      document.getElementById("message").innerText = "";
+    }
+
+ async function submit() {
+  const username = document.getElementById("username").value.trim();
+  const password = document.getElementById("password").value;
+
+  if (!username || !password) {
+    document.getElementById("message").innerText = "Enter a username and password.";
+    return;
+  }
+
+  const endpoint = mode === "login" ? "/api/login" : "/api/signup";
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password })
+  });
+  const data = await res.json();
+
+  if (data.token) {
+    localStorage.setItem("authToken", data.token);
+    localStorage.setItem("username", data.username);
+    
+    // Read target URL
+    const urlParams = new URLSearchParams(window.location.search);
+    const destination = urlParams.get("next");
+    
+    if (destination) {
+      window.location.href = decodeURIComponent(destination);
+    } else {
+      window.location.href = "/my-polls.html";
+    }
+  } else {
+    document.getElementById("message").innerText = data.error || "Something went wrong.";
+  }
+}
+  </script>
+</body>
+</html>

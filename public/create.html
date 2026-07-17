@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Create a Poll</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #16213E;
+      --parchment: #F3EFE6;
+      --gold: #C9A24B;
+      --slate: #6B7280;
+      --line: #DDD6C7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      font-family: 'IBM Plex Mono', monospace;
+    }
+    .card {
+      background: var(--parchment);
+      border-radius: 4px;
+      padding: 40px;
+      max-width: 460px;
+      width: 100%;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+    }
+    .eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--slate);
+      margin-bottom: 8px;
+    }
+    h1 {
+      font-family: 'Fraunces', serif;
+      font-size: 28px;
+      font-weight: 600;
+      color: var(--ink);
+      margin: 0 0 24px 0;
+    }
+    input {
+      width: 100%;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 14px;
+      background: white;
+    }
+    input:focus { outline: 2px solid var(--gold); outline-offset: -1px; }
+    .secondary-btn {
+      background: none;
+      border: 1px dashed var(--slate);
+      color: var(--slate);
+      border-radius: 4px;
+      padding: 10px 14px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 13px;
+      cursor: pointer;
+      width: 100%;
+      margin-bottom: 20px;
+    }
+    .primary-btn {
+      background: var(--ink);
+      color: var(--parchment);
+      border: none;
+      border-radius: 4px;
+      padding: 14px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+    }
+    .primary-btn:hover { background: #0f1730; }
+    #message { color: #A34A3D; font-size: 12px; margin-top: 12px; min-height: 16px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="eyebrow">New ballot</div>
+    <h1>Create a poll</h1>
+
+    <input id="question" placeholder="What's your question?" />
+
+    <div id="optionsList">
+      <input class="option" placeholder="Option 1" />
+      <input class="option" placeholder="Option 2" />
+    </div>
+
+    <button class="secondary-btn" onclick="addOption()">+ Add another option</button>
+    <button class="primary-btn" onclick="createPoll()">Create poll</button>
+    <p id="message"></p>
+  </div>
+
+  <script>
+    // Creating a poll requires login now.
+    if (!localStorage.getItem("authToken")) {
+      window.location.href = "/login.html";
+    }
+
+    function addOption() {
+      const div = document.getElementById("optionsList");
+      const input = document.createElement("input");
+      input.className = "option";
+      input.placeholder = `Option ${div.children.length + 1}`;
+      div.appendChild(input);
+    }
+
+    async function createPoll() {
+      const question = document.getElementById("question").value.trim();
+      const options = Array.from(document.querySelectorAll(".option"))
+        .map(input => input.value.trim())
+        .filter(text => text.length > 0);
+
+      if (!question || options.length < 2) {
+        document.getElementById("message").innerText = "Enter a question and at least 2 options.";
+        return;
+      }
+
+      const res = await fetch("/api/polls", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(localStorage.getItem("authToken")
+            ? { Authorization: `Bearer ${localStorage.getItem("authToken")}` }
+            : {})
+        },
+        body: JSON.stringify({ question, options })
+      });
+
+      const data = await res.json();
+
+      if (data.pollId) {
+        showShareLink(data.pollId);
+      } else {
+        document.getElementById("message").innerText = data.error || "Failed to create poll.";
+      }
+    }
+
+    function showShareLink(pollId) {
+      const link = `${window.location.origin}/poll.html?poll=${pollId}`;
+      document.querySelector(".card").innerHTML = `
+        <div class="eyebrow">Poll created</div>
+        <h1>Share this link</h1>
+        <input id="shareLink" value="${link}" readonly style="cursor:text;" />
+        <button class="primary-btn" onclick="copyLink()">Copy link</button>
+        <p id="message"></p>
+        <br>
+        <a href="/poll.html?poll=${pollId}" style="font-size:12px; color:var(--slate);">View it yourself →</a>
+        <br><br>
+        <a href="/my-polls.html" style="font-size:12px; color:var(--slate);">Back to my polls →</a>
+      `;
+    }
+
+    function copyLink() {
+      const input = document.getElementById("shareLink");
+      input.select();
+      navigator.clipboard.writeText(input.value);
+      document.getElementById("message").innerText = "Copied!";
+      document.getElementById("message").style.color = "#4C9A6A";
+    }
+  </script>
+</body>
+</html>

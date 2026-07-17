@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Poll</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #16213E;
+      --parchment: #F3EFE6;
+      --gold: #C9A24B;
+      --slate: #6B7280;
+      --line: #DDD6C7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      font-family: 'IBM Plex Mono', monospace;
+    }
+    .card {
+      background: var(--parchment);
+      border-radius: 4px;
+      padding: 40px;
+      max-width: 460px;
+      width: 100%;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+    }
+    .eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--slate);
+      margin-bottom: 8px;
+    }
+    h1 {
+      font-family: 'Fraunces', serif;
+      font-size: 28px;
+      font-weight: 600;
+      color: var(--ink);
+      margin: 0 0 28px 0;
+      line-height: 1.25;
+    }
+    .option-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    button.vote-btn {
+      flex: 1;
+      text-align: left;
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 12px 14px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 14px;
+      color: var(--ink);
+      cursor: pointer;
+      transition: border-color 0.15s ease, transform 0.1s ease;
+    }
+    button.vote-btn:hover { border-color: var(--gold); }
+    button.vote-btn:active { transform: scale(0.98); }
+    button.vote-btn:disabled { cursor: default; opacity: 0.6; }
+    .count {
+      font-weight: 600;
+      min-width: 32px;
+      text-align: right;
+      color: var(--slate);
+      font-size: 13px;
+    }
+    #message {
+      font-size: 12px;
+      color: #A34A3D;
+      margin-top: 12px;
+      min-height: 16px;
+    }
+    #chartWrap { margin-top: 28px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="eyebrow">Live tally · updating in real time</div>
+    <h1 id="question">Loading poll…</h1>
+    <div id="options"></div>
+    <p id="message"></p>
+    <div id="chartWrap"><canvas id="resultsChart" height="140"></canvas></div>
+  </div>
+
+  <script>
+    // 1. RUN CHECK IMMEDIATELY BEFORE ANYTHING ELSE
+    const authToken = localStorage.getItem("authToken");
+    if (!authToken) {
+      const currentTarget = encodeURIComponent(window.location.pathname + window.location.search);
+      window.location.href = `/login.html?next=${currentTarget}`;
+    } else {
+      // Run application setup only if authentication passes
+      initApp();
+    }
+
+    function initApp() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const pollId = urlParams.get("poll") || 1;
+
+      // Safely connect to sockets now
+      const socket = io();
+
+      let chart;
+      let optionsData = [];
+      let hasVoted = false;
+      let lastOptimisticOptionId = null;
+
+      socket.emit("joinPoll", pollId);
+
+      fetch(`/api/polls/${pollId}`)
+        .then(res => res.json())
+        .then(data => {
+          document.getElementById("question").innerText = data.poll.question;
+          optionsData = data.options;
+          renderButtons();
+          renderChart();
+        });
+
+      function renderButtons() {
+        const container = document.getElementById("options");
+        container.innerHTML = "";
+        optionsData.forEach(opt => {
+          const row = document.createElement("div");
+          row.className = "option-row";
+          row.innerHTML = `
+            <button class="vote-btn" id="btn-${opt.id}">${opt.text}</button>
+            <span class="count" id="count-${opt.id}">${opt.vote_count}</span>
+          `;
+          container.appendChild(row);
+          
+          // Wire up event listeners safely
+          document.getElementById(`btn-${opt.id}`).addEventListener("click", () => vote(opt.id));
+          if (hasVoted) {
+            document.getElementById(`btn-${opt.id}`).disabled = true;
+          }
+        });
+      }
+
+      function renderChart() {
+        const ctx = document.getElementById("resultsChart");
+        const leaderIndex = optionsData.reduce(
+          (best, o, i) => (o.vote_count > optionsData[best].vote_count ? i : best), 0
+        );
+
+        const config = {
+          type: "bar",
+          data: {
+            labels: optionsData.map(o => o.text),
+            datasets: [{
+              data: optionsData.map(o => o.vote_count),
+              backgroundColor: optionsData.map((_, i) => i === leaderIndex ? "#C9A24B" : "#16213E"),
+              borderRadius: 4,
+            }]
+          },
+          options: {
+            indexAxis: "y",
+            responsive: true,
+            animation: { duration: 400 },
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { beginAtZero: true, ticks: { precision: 0 } }
+            }
+          }
+        };
+
+        if (chart) chart.destroy();
+        chart = new Chart(ctx, config);
+      }
+
+      function vote(optionId) {
+        if (hasVoted) return;
+
+        hasVoted = true;
+        lastOptimisticOptionId = optionId; 
+        const opt = optionsData.find(o => o.id === optionId);
+        opt.vote_count++;
+        
+        // Reflect disabled options
+        optionsData.forEach(o => {
+          const btn = document.getElementById(`btn-${o.id}`);
+          if (btn) btn.disabled = true;
+        });
+
+        const countEl = document.getElementById(`count-${optionId}`);
+        if (countEl) countEl.innerText = opt.vote_count;
+        
+        renderChart();
+        socket.emit("vote", { pollId, optionId, token: authToken });
+      }
+
+      socket.on("voteUpdate", (updatedOption) => {
+        const opt = optionsData.find(o => o.id === updatedOption.id);
+        if (opt) opt.vote_count = updatedOption.vote_count;
+        renderChart();
+        const countEl = document.getElementById(`count-${updatedOption.id}`);
+        if (countEl) countEl.innerText = updatedOption.vote_count;
+      });
+
+      socket.on("voteRejected", ({ reason }) => {
+        document.getElementById("message").innerText = reason;
+
+        if (lastOptimisticOptionId) {
+          const opt = optionsData.find(o => o.id === lastOptimisticOptionId);
+          if (opt) opt.vote_count--;
+          lastOptimisticOptionId = null;
+        }
+        hasVoted = false;
+        
+        optionsData.forEach(o => {
+          const btn = document.getElementById(`btn-${o.id}`);
+          if (btn) btn.disabled = false;
+        });
+        
+        renderChart();
+      });
+    }
+  </script>
+</body>
+</html>
