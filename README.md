@@ -38,6 +38,7 @@ Goes to `localhost:3000`.
 Two things in here that weren't obvious when I started:
 
 **Duplicate votes.** First instinct is to just disable the vote button after someone votes. That does nothing — refresh the page, clear localStorage, vote again. Real fix is a `UNIQUE(poll_id, voter_id)` constraint on the votes table, so the database itself rejects a second vote, not the frontend. Client-side checks are just UX politeness, not actual enforcement.
+<img width="1905" height="856" alt="image" src="https://github.com/user-attachments/assets/8bcb1577-fe5d-48ed-8f2e-4403cccf042a" />
 
 **Two people voting at the same exact millisecond.** If you read the current count, add 1, and write it back — two simultaneous votes can both read "5" and both write "6," and one vote just disappears. Fixed by doing the increment as a single SQL statement (`vote_count = vote_count + 1`) instead of read-then-write in JS. Postgres handles the atomicity, not my code.
 
